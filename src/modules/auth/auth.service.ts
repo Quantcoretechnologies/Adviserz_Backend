@@ -18,6 +18,7 @@ import { AuditAction } from '../audit/auditActions.js';
 import { getPendingPolicies } from '../policies/policy.service.js';
 import { hasPendingRiskNotice } from '../riskRules/riskNotice.service.js';
 import { serializeUser } from '../users/user.serializer.js';
+import { withUniformResponseTime } from '../verification/uniformResponse.js';
 import { consumeVerificationToken, issueOtp, verifyOtp } from '../verification/verification.service.js';
 import { passwordAvoidsIdentity } from './auth.schemas.js';
 import {
@@ -441,9 +442,14 @@ export async function loginUser(input: LoginInput, clientType: ClientType, conte
  * Send a sign-in code to a phone number. Like password reset, the response is
  * identical for unknown numbers, blocked accounts, throttled requests and real
  * sends, so the endpoint cannot be used to discover which numbers have
- * accounts. The real outcome is recorded in the audit log.
+ * accounts. The real outcome is recorded in the audit log. Response time is
+ * evened out as well (see withUniformResponseTime).
  */
-export async function requestLoginOtp(phone: string, context: RequestContext) {
+export function requestLoginOtp(phone: string, context: RequestContext) {
+  return withUniformResponseTime('sms', () => sendLoginOtp(phone, context));
+}
+
+async function sendLoginOtp(phone: string, context: RequestContext) {
   const user = await User.findOne({ where: { phone }, attributes: ['id', 'status'] });
 
   if (!user || user.status !== 'active') {
@@ -638,9 +644,14 @@ const MASKED_OTP_ERRORS = new Set<string>([
  * Start a password reset. The response is identical — same status, same
  * shape — for unknown emails, blocked accounts, throttled requests and real
  * sends, so the endpoint cannot be used to discover accounts. The real outcome
- * is recorded in the audit log.
+ * is recorded in the audit log. Response time is evened out as well (see
+ * withUniformResponseTime).
  */
-export async function requestPasswordReset(email: string, context: RequestContext) {
+export function requestPasswordReset(email: string, context: RequestContext) {
+  return withUniformResponseTime('email', () => sendPasswordResetOtp(email, context));
+}
+
+async function sendPasswordResetOtp(email: string, context: RequestContext) {
   const user = await User.findOne({ where: { email }, attributes: ['id', 'status'] });
 
   if (!user || user.status !== 'active') {

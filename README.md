@@ -149,7 +149,7 @@ Customers can connect a socket to receive live events (the bell, and alerts when
 
 ## Before going to production
 
-- **OTP delivery:** implement real SMS and email providers in `src/modules/notifications/otpSender.ts`. `static` is rejected at startup when `NODE_ENV=production`.
+- **OTP delivery:** email codes are sent through Brevo when `EMAIL_PROVIDER=brevo` (needs `BREVO_API_KEY` and `EMAIL_FROM_ADDRESS`). A real SMS provider still has to be added in `src/modules/notifications/otpSender.ts`. `static` is rejected at startup when `NODE_ENV=production`.
 - **Policy text:** publish the approved Terms & Conditions and Risk Policy as version 2. The seeded version 1 is placeholder text.
 - **Segment limits:** set minimum capital and the allowed risk ranges per segment from the admin console. They are seeded at `0` and `0.01–100%`.
 - **Multiple instances:** if you run more than one instance, switch the in-memory rate limiter to a shared store such as Redis, and add the Socket.IO Redis adapter in `src/modules/realtime/realtime.server.ts` (plus sticky sessions if clients may use HTTP long-polling).
