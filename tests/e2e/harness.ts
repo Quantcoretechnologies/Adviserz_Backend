@@ -27,6 +27,8 @@ export const TEST_ADMIN = { email: 'e2e.admin@example.test', password: 'E2e-Admi
 /** Short windows so time-based behaviour can be tested quickly. */
 export const TEST_OTP_COOLDOWN_SECONDS = 2;
 export const TEST_REFRESH_GRACE_SECONDS = 1;
+/** Fixed response window for the enumeration-safe endpoints; only applies with a non-static provider. */
+export const TEST_UNIFORM_RESPONSE_MS = 400;
 
 export interface TestEnvironment {
   baseUrl: string;
@@ -58,6 +60,8 @@ function configureEnvironment(): string {
     OTP_RESEND_COOLDOWN_SECONDS: String(TEST_OTP_COOLDOWN_SECONDS),
     OTP_MAX_SENDS_PER_HOUR: '5',
     OTP_MAX_ATTEMPTS: '5',
+    OTP_UNIFORM_RESPONSE_MIN_MS: String(TEST_UNIFORM_RESPONSE_MS),
+    OTP_UNIFORM_RESPONSE_MAX_MS: String(TEST_UNIFORM_RESPONSE_MS),
     LOGIN_MAX_FAILED_ATTEMPTS: '5',
     REFRESH_TOKEN_REUSE_GRACE_SECONDS: String(TEST_REFRESH_GRACE_SECONDS),
     CLEANUP_INTERVAL_MINUTES: '0',

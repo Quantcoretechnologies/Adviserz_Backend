@@ -2,6 +2,7 @@ import { env } from '../../config/env.js';
 import { logger } from '../../config/logger.js';
 import { maskEmail, maskPhone } from '../../common/utils/normalize.js';
 import type { VerificationChannel, VerificationPurpose } from '../../models/enums.js';
+import { BrevoEmailOtpSender } from './brevoEmailOtpSender.js';
 
 export interface OtpMessage {
   channel: VerificationChannel;
@@ -41,6 +42,25 @@ class StaticOtpSender implements OtpSender {
 
 const staticSender = new StaticOtpSender();
 
+/** Built on first use so processes that never send email need no Brevo configuration. */
+let brevoEmailSender: BrevoEmailOtpSender | undefined;
+
+function getBrevoEmailSender(): BrevoEmailOtpSender {
+  if (!brevoEmailSender) {
+    // Env validation guarantees both values whenever EMAIL_PROVIDER=brevo.
+    if (!env.BREVO_API_KEY || !env.EMAIL_FROM_ADDRESS) {
+      throw new Error('Brevo email provider is not configured');
+    }
+    brevoEmailSender = new BrevoEmailOtpSender({
+      apiKey: env.BREVO_API_KEY,
+      fromAddress: env.EMAIL_FROM_ADDRESS,
+      fromName: env.EMAIL_FROM_NAME,
+      branding: { logoUrl: env.EMAIL_LOGO_URL, supportAddress: env.EMAIL_SUPPORT_ADDRESS },
+    });
+  }
+  return brevoEmailSender;
+}
+
 /**
  * Per-channel replacement used by the automated test suite to simulate
  * provider behaviour (e.g. outages). Unset in normal operation.
@@ -53,8 +73,8 @@ export function overrideOtpSender(channel: VerificationChannel, sender: OtpSende
 }
 
 /**
- * Resolve the provider for a channel from configuration. Add real providers
- * (e.g. MSG91 / SES) here behind the same interface.
+ * Resolve the provider for a channel from configuration. Add further real
+ * providers (e.g. an SMS gateway) here behind the same interface.
  */
 export function getOtpSender(channel: VerificationChannel): OtpSender {
   const override = overrides.get(channel);
@@ -64,6 +84,8 @@ export function getOtpSender(channel: VerificationChannel): OtpSender {
   switch (provider) {
     case 'static':
       return staticSender;
+    case 'brevo':
+      return getBrevoEmailSender();
     default: {
       const exhaustive: never = provider;
       throw new Error(`Unsupported OTP provider: ${String(exhaustive)}`);

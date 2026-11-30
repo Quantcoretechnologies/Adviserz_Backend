@@ -81,13 +81,37 @@ const EnvSchema = z
     // OTP / verification
     OTP_HMAC_SECRET: z.string().min(32, 'OTP_HMAC_SECRET must be at least 32 characters'),
     SMS_PROVIDER: z.enum(['static']).default('static'),
-    EMAIL_PROVIDER: z.enum(['static']).default('static'),
+    EMAIL_PROVIDER: z.enum(['static', 'brevo']).default('static'),
+    /** Brevo API key with the "Transactional email" permission. Required when EMAIL_PROVIDER=brevo. */
+    BREVO_API_KEY: z.preprocess(emptyToUndefined, z.string().min(1).optional()),
+    /** Sender address; must be a verified sender on an authenticated domain. Required when EMAIL_PROVIDER=brevo. */
+    EMAIL_FROM_ADDRESS: z.preprocess(emptyToUndefined, z.email().optional()),
+    EMAIL_FROM_NAME: z.string().min(1).default('Adviserz'),
+    /**
+     * Public HTTPS URL of the logo shown at the top of emails (PNG drawn for a
+     * black background, about 232x64). Email clients fetch it from the
+     * internet, so localhost will not work. Text wordmark is used when unset.
+     */
+    EMAIL_LOGO_URL: z.preprocess(
+      emptyToUndefined,
+      z.url({ protocol: /^https$/, error: 'EMAIL_LOGO_URL must be an https URL' }).optional(),
+    ),
+    /** Address shown in the "Need help?" line of emails. The line is omitted when unset. */
+    EMAIL_SUPPORT_ADDRESS: z.preprocess(emptyToUndefined, z.email().optional()),
     STATIC_OTP_CODE: z.string().regex(/^\d{6}$/, 'STATIC_OTP_CODE must be 6 digits').default('123456'),
     OTP_TTL_SECONDS: z.coerce.number().int().min(60).max(900).default(300),
     OTP_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(10).default(5),
     OTP_RESEND_COOLDOWN_SECONDS: z.coerce.number().int().min(0).default(60),
     OTP_MAX_SENDS_PER_HOUR: z.coerce.number().int().min(1).default(5),
     VERIFICATION_TOKEN_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(900),
+    /**
+     * Password reset and OTP sign-in hold every response until a random point
+     * in this window, so response time does not reveal whether an account
+     * exists. Keep the window above the delivery provider's usual latency.
+     * Not applied with the static provider.
+     */
+    OTP_UNIFORM_RESPONSE_MIN_MS: z.coerce.number().int().min(0).max(10_000).default(1500),
+    OTP_UNIFORM_RESPONSE_MAX_MS: z.coerce.number().int().min(0).max(10_000).default(2500),
 
     // Login protection
     LOGIN_MAX_FAILED_ATTEMPTS: z.coerce.number().int().min(1).default(5),
@@ -122,6 +146,29 @@ const EnvSchema = z
         path: ['JWT_ADMIN_ACCESS_SECRET'],
         message: 'User and admin JWT secrets must differ',
       });
+    }
+
+    if (env.OTP_UNIFORM_RESPONSE_MAX_MS < env.OTP_UNIFORM_RESPONSE_MIN_MS) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['OTP_UNIFORM_RESPONSE_MAX_MS'],
+        message: 'OTP_UNIFORM_RESPONSE_MAX_MS must not be below OTP_UNIFORM_RESPONSE_MIN_MS',
+      });
+    }
+
+    // A real email provider without its credentials would only fail when the
+    // first code is sent, so reject the configuration at boot instead.
+    if (env.EMAIL_PROVIDER === 'brevo') {
+      if (!env.BREVO_API_KEY) {
+        ctx.addIssue({ code: 'custom', path: ['BREVO_API_KEY'], message: 'BREVO_API_KEY is required when EMAIL_PROVIDER=brevo' });
+      }
+      if (!env.EMAIL_FROM_ADDRESS) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['EMAIL_FROM_ADDRESS'],
+          message: 'EMAIL_FROM_ADDRESS is required when EMAIL_PROVIDER=brevo',
+        });
+      }
     }
 
     if (env.NODE_ENV !== 'production') return;
